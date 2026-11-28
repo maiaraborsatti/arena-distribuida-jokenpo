@@ -577,7 +577,11 @@ if (
     });
 });
 
-server.listen(PORT, () => {
-    console.log(`Servidor rodando na porta ${PORT}`);
-    console.log(`Acesse: http://${ipv4}:${PORT}`);
-});
+if (require.main === module) {
+    server.listen(PORT, () => {
+        console.log(`Servidor rodando na porta ${PORT}`);
+        console.log(`Acesse: http://${ipv4}:${PORT}`);
+    });
+}
+
+module.exports = { server, io };
