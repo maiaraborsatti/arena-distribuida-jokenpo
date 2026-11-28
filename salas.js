@@ -65,4 +65,9 @@ function liberarSala(codigo) {
     return salas.delete(codigo);
 }
 
-module.exports = { criarSala, consultarSala, liberarSala, STATUS_PARTIDA };
+// Devolve todas as salas existentes (como array)
+function listarSalas() {
+    return [...salas.values()];
+}
+
+module.exports = { criarSala, consultarSala, liberarSala, listarSalas, STATUS_PARTIDA };

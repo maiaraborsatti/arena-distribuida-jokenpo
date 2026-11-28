@@ -2,7 +2,7 @@ const express = require("express");
 const http = require("http");
 const os = require('os');
 const { Server } = require("socket.io");
-const { criarSala, consultarSala, liberarSala, STATUS_PARTIDA } = require("./salas");
+const { criarSala, consultarSala, liberarSala, listarSalas, STATUS_PARTIDA } = require("./salas");
 const { determinarResultado } = require("./jogo");
 
 const ipv4 = Object.values(os.networkInterfaces()).flat().find(i => i.family === 'IPv4' && !i.internal)?.address
@@ -62,6 +62,24 @@ function calcularResultado(jogadas) {
     if (!jogador1 && !jogador2) return "empate";
 
     return determinarResultado(jogador1, jogador2);
+}
+
+// Resumo das salas para o lobby (só dados simples, nada de sockets/timers)
+function dadosDasSalas() {
+    return listarSalas().map((sala) => ({
+        codigo: sala.codigo,
+        jogadores: (sala.jogador1 ? 1 : 0) + (sala.jogador2 ? 1 : 0),
+        espectadores: sala.espectadores.length,
+        status: sala.status
+    }));
+}
+
+// Manda a lista para quem ainda está no lobby (não entrou em nenhuma sala)
+function emitirListaSalas() {
+    const lista = dadosDasSalas();
+    for (const s of io.sockets.sockets.values()) {
+        if (!s.data.codigo) s.emit("lista_salas", lista);
+    }
 }
 
 // NOVO (CORREÇÃO #2): função única de fim de rodada.
@@ -338,12 +356,13 @@ function entrarNaSala(socket, sala) {
 
 io.on("connection", (socket) => {
     console.log("Um jogador entrou!");
-
+    emitirListaSalas()
     socket.on("criar_sala", () => {
         if (socket.data.codigo) {
             return socket.emit("erro", { codigo: "JA_ESTA_EM_SALA", mensagem: "Você já está em uma sala." });
         }
         entrarNaSala(socket, criarSala());
+        emitirListaSalas()
     });
 
     socket.on("entrar_sala", (dados) => {
@@ -355,6 +374,7 @@ io.on("connection", (socket) => {
             return socket.emit("erro", { codigo: "SALA_INEXISTENTE", mensagem: "Sala não encontrada." });
         }
         entrarNaSala(socket, sala);
+        emitirListaSalas()
     });
 
     socket.on("jogada", (jogada) => {
@@ -500,6 +520,7 @@ if (
         } else {
             oferecerVaga(sala);          // ainda sobra vaga: convida o próximo
         }
+        emitirListaSalas()
     });
 
     // FILA (NOVO): o espectador convidado respondeu "Não".
@@ -552,6 +573,7 @@ if (
             liberarSala(sala.codigo);
             console.log(`Sala ${sala.codigo} removida.`);
         }
+        emitirListaSalas()
     });
 });
 
