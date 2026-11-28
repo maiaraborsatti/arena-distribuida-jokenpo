@@ -14,6 +14,13 @@ const log = document.getElementById("log");
 const loglobby = document.getElementById("loglobby");
 const botaoRevanche = document.getElementById("revanche");
 
+// NOVO: elementos adicionados no index.html
+const placarSessaoEl = document.getElementById("placarSessao");           // RF08: placar da sessão em linha própria
+const conviteEl = document.getElementById("convite");                     // FILA: caixa "Quer entrar?"
+const conviteCronometroEl = document.getElementById("conviteCronometro"); // FILA: contagem do convite
+const botaoAceitarVaga = document.getElementById("aceitarVaga");
+const botaoRecusarVaga = document.getElementById("recusarVaga");
+
 const botoesJogada = {
     pedra: document.getElementById("pedra"),
     papel: document.getElementById("papel"),
@@ -42,6 +49,17 @@ const estado = {
     status: "AGUARDANDO_OPONENTE",
     rodada: 1,
     placar: { jogador1: 0, jogador2: 0 },
+
+    // RF08: vitórias de PARTIDAS acumuladas na sessão (sobrevive às revanches).
+    placarSessao: { jogador1: 0, jogador2: 0 },
+
+    // REVANCHE: quem já aceitou a revanche (os dois precisam aceitar).
+    revanche: { jogador1: false, jogador2: false },
+
+    // FILA: convite para o espectador ocupar uma vaga de jogador.
+    convite: false,
+    fimConvite: null,
+
     jaJoguei: false,
     jogadaEscolhida: null,               // "pedra" | "papel" | "tesoura" | null
     ultimaRodada: null,                  // { rodada, jogadas, resultado, placar }
@@ -122,7 +140,21 @@ function atualizarCronometro() {
     cronometroEl.textContent = `⏱️ ${restante}s`;
 }
 
-setInterval(atualizarCronometro, 250); // roda 4 vezes por segundo
+// FILA (NOVO): contagem regressiva do convite de vaga (mesma ideia do cronômetro)
+function atualizarCronometroConvite() {
+    if (!estado.convite || estado.fimConvite === null) {
+        conviteCronometroEl.textContent = "";
+        return;
+    }
+    const restante = Math.max(0, Math.ceil((estado.fimConvite - Date.now()) / 1000));
+    conviteCronometroEl.textContent = `⏱️ ${restante}s`;
+}
+
+// FILA: o intervalo agora atualiza os dois cronômetros
+setInterval(() => {
+    atualizarCronometro();
+    atualizarCronometroConvite();
+}, 250); // roda 4 vezes por segundo
 
 function renderizar() {
     // Telas
@@ -135,11 +167,21 @@ function renderizar() {
     // Cabeçalho da sala
     tipoJogador.textContent = `Sala ${estado.codigo} — você é: ${estado.papel}`;
     statusPartida.textContent = textoStatus();
+
     placarEl.textContent =
         `Rodada ${estado.rodada} — Jogador 1: ${estado.placar.jogador1} | Jogador 2: ${estado.placar.jogador2}`;
+
+    // RF08 (mudou): o placar da sessão agora tem uma linha própria (#placarSessao no index.html)
+    placarSessaoEl.textContent =
+        `Placar da sessão — Jogador 1: ${estado.placarSessao.jogador1} | Jogador 2: ${estado.placarSessao.jogador2}`;
+
     resultadoEl.textContent = textoResultado();
 
     atualizarCronometro();
+
+    // FILA (NOVO): a caixa "Quer entrar?" só aparece para o espectador convidado
+    conviteEl.classList.toggle("hidden", !(estado.papel === "espectador" && estado.convite));
+    atualizarCronometroConvite();
 
     // Botões de jogada
     const podeJogar = souJogador() && estado.status === "EM_ANDAMENTO" && !estado.jaJoguei;
@@ -148,8 +190,24 @@ function renderizar() {
         botao.classList.toggle("selecionado", estado.jogadaEscolhida === nome);
     });
 
-    // Revanche
-    botaoRevanche.classList.toggle("hidden", !(souJogador() && estado.status === "ENCERRADA"));
+    // REVANCHE (os dois jogadores precisam aceitar):
+    // antes era só "botaoRevanche.classList.toggle(...)". Agora o botão também
+    // muda de texto e fica desabilitado depois que EU já aceitei.
+    const revancheAtiva = souJogador() && estado.status === "ENCERRADA";
+    botaoRevanche.classList.toggle("hidden", !revancheAtiva);
+
+    if (revancheAtiva) {
+        const adversario = estado.papel === "jogador1" ? "jogador2" : "jogador1";
+        const euAceitei = estado.revanche[estado.papel];
+        const adversarioAceitou = estado.revanche[adversario];
+
+        botaoRevanche.disabled = euAceitei;
+        botaoRevanche.textContent = euAceitei
+            ? "Aguardando o adversário..."
+            : adversarioAceitou
+                ? "Aceitar revanche (o adversário já quer)"
+                : "Pedir revanche";
+    }
 
     // Log
     log.replaceChildren(...estado.logs.map((mensagem) => {
@@ -163,7 +221,8 @@ function renderizar() {
 // HANDLERS DOS EVENTOS DO SOCKET.IO
 // Cada handler só altera o estado. A renderização roda depois.
 const handlers = {
-    sala_entrada({ codigo, papel, status, rodada, placar }) {
+    // RF08 / REVANCHE: agora também recebe o placarSessao e zera os aceites.
+    sala_entrada({ codigo, papel, status, rodada, placar, placarSessao }) {
         Object.assign(estado, {
             emSala: true,
             codigo,
@@ -171,6 +230,10 @@ const handlers = {
             status,
             rodada,
             placar,
+            placarSessao: placarSessao || { jogador1: 0, jogador2: 0 },   // RF08
+            revanche: { jogador1: false, jogador2: false },               // REVANCHE
+            convite: false,                                               // FILA: ao virar jogador, o convite some
+            fimConvite: null,
             jaJoguei: false,
             jogadaEscolhida: null,
             ultimaRodada: null,
@@ -194,11 +257,36 @@ const handlers = {
         if (status !== "EM_ANDAMENTO") estado.jaJoguei = false;
         if (anterior === "ENCERRADA" && status === "EM_ANDAMENTO") estado.jaJoguei = false;
         if (status !== "EM_ANDAMENTO") estado.fimCronometro = null;
+
+        // REVANCHE: quando a partida sai do estado ENCERRADA (nova partida
+        // começou, ou alguém saiu), os aceites de revanche são zerados.
+        if (status !== "ENCERRADA") {
+            estado.revanche = { jogador1: false, jogador2: false };
+        }
     },
 
-    placar({ rodada, placar }) {
+    // RF08: o evento "placar" agora traz também o placar da sessão.
+    placar({ rodada, placar, placarSessao }) {
         estado.rodada = rodada;
         estado.placar = placar;
+        if (placarSessao) estado.placarSessao = placarSessao;
+    },
+
+    // REVANCHE: evento novo. O servidor avisa quem já aceitou a revanche.
+    revanche_status(dados) {
+        estado.revanche = dados;   // { jogador1: bool, jogador2: bool }
+    },
+
+    // FILA (NOVO): o servidor convidou este espectador para ocupar a vaga.
+    convite_vaga({ duracao }) {
+        estado.convite = true;
+        estado.fimConvite = Date.now() + duracao;
+    },
+
+    // FILA (NOVO): o convite acabou (respondeu, tempo esgotado ou vaga ocupada).
+    convite_encerrado() {
+        estado.convite = false;
+        estado.fimConvite = null;
     },
 
     cronometro_iniciado({ duracao }) {
@@ -260,6 +348,15 @@ Object.entries(botoesJogada).forEach(([jogada, botao]) => {
 
 botaoRevanche.addEventListener("click", () => {
     socket.emit("revanche");
+});
+
+// FILA (NOVO): resposta do espectador ao convite de vaga
+botaoAceitarVaga.addEventListener("click", () => {
+    socket.emit("aceitar_vaga");
+});
+
+botaoRecusarVaga.addEventListener("click", () => {
+    socket.emit("recusar_vaga");
 });
 
 document.getElementById("criarSala").addEventListener("click", () => {

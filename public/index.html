@@ -50,8 +50,21 @@
         <!-- Status atual da partida -->
         <p id="statusPartida">Aguardando outro jogador...</p>
 
-        <!-- NOVO: placar e rodada (atualizados pelo evento "placar") -->
+        <!-- FILA (NOVO): convite para o espectador ocupar uma vaga de jogador.
+             Fica escondido; o script mostra só para o espectador convidado. -->
+        <div id="convite" class="convite hidden">
+            <p>Uma vaga de jogador abriu! Quer entrar na partida?</p>
+            <p id="conviteCronometro" class="info"></p>
+            <div class="convite-botoes">
+                <button id="aceitarVaga">Sim, quero jogar</button>
+                <button id="recusarVaga">Não</button>
+            </div>
+        </div>
+
+        <!-- Placar e rodada (atualizados pelo evento "placar") -->
         <p id="placar" class="info"></p>
+        <!-- RF08 (NOVO): placar da sessão (vitórias de partidas, acumuladas entre revanches) -->
+        <p id="placarSessao" class="info"></p>
         <!-- Cronometro de cada rodada -->
         <p id="cronometro" class="info"></p>
         <!-- Resultado é substituído em cada rodada -->
@@ -64,8 +77,10 @@
             <button id="tesoura" disabled>✌️</button>
         </div>
 
-        <!-- Aparece só quando a partida termina -->
-        <button id="revanche" class="hidden">Jogar novamente</button>
+        <!-- Aparece só quando a partida termina. Os DOIS jogadores precisam aceitar;
+             o script troca o texto do botão ("Pedir revanche", "Aguardando o adversário...",
+             "Aceitar revanche...") e o desabilita depois que o jogador já aceitou. -->
+        <button id="revanche" class="hidden">Pedir revanche</button>
 
         <!-- Log de mensagens da sala (agora com altura fixa e rolagem) -->
         <h2>LOGS DA SALA</h2>

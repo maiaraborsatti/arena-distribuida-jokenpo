@@ -188,6 +188,63 @@ h2 {
     touch-action: manipulation;
 }
 
+/* REVANCHE (NOVO): depois que EU aceitei, o botão fica apagado esperando o adversário */
+#revanche:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* FILA (NOVO): caixa "Quer entrar?" que aparece só para o espectador convidado */
+.convite {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: min(92vw, 700px);
+    margin: 0.8rem 0;
+    padding: 10px 16px;
+    box-sizing: border-box;
+    background-color: rgba(0, 0, 0, 0.6);
+    border: 3px solid gold;
+    border-radius: 10px;
+}
+
+.convite p {
+    font-size: clamp(1.1rem, 4vw, 1.8rem);
+}
+
+/* O cronômetro do convite não precisa da altura mínima do .info */
+.convite .info {
+    min-height: 0;
+}
+
+.convite-botoes {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 0.6rem;
+}
+
+.convite-botoes button {
+    font-size: clamp(1.1rem, 4vw, 1.5rem);
+    font-family: 'Times New Roman', Times, serif;
+    padding: 10px 22px;
+    border: none;
+    border-radius: 10px;
+    background-color: beige;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.convite-botoes button:hover {
+    background-color: rgb(241, 215, 181);
+}
+
+/* "Sim" em destaque (mesma cor do botão de revanche) */
+#aceitarVaga {
+    background-color: gold;
+}
+
 /* Log com altura fixa e rolagem interna */
 #log {
     width: min(92vw, 700px);
