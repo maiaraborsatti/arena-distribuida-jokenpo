@@ -13,6 +13,12 @@ const PORT = 3000;
 
 const TEMPO_CARREGAMENTO_MS = 5000;
 const TEMPO_RODADA_MS = 10000;
+// NOVO: o número 3000 (pausa entre rodadas) estava repetido no código.
+// Agora existe uma constante só, usada na função finalizarRodada.
+const PAUSA_ENTRE_RODADAS_MS = 3000;
+// FILA: tempo que o espectador tem para responder "Sim/Não" ao convite de vaga.
+// Se não responder, vale como "Não" (senão um espectador ausente travaria a sala).
+const TEMPO_CONVITE_MS = 15000;
 const VITORIAS_PARA_GANHAR = 3; // Alterado de 2 para 3 Número de vitórias necessárias para encerrar a partida
 const JOGADAS_VALIDAS = ["pedra", "papel", "tesoura"];
 
@@ -35,187 +41,121 @@ function emitirStatus(sala) {
 function emitirPlacar(sala) {
     io.to(sala.codigo).emit("placar", {
         rodada: sala.rodada,
-        placar: { ...sala.placarRodadas }
+        placar: { ...sala.placarRodadas },
+        // RF08: o placar da sessão (vitórias de partidas, acumuladas entre
+        // revanches) vai junto, para o cliente nunca ficar com ele desatualizado.
+        placarSessao: { ...sala.placarSessao }
     });
 }
 
+// NOVO: decide o resultado da rodada a partir das jogadas guardadas.
+// Antes essa lógica existia só dentro do timeout. Agora vale para os dois
+// caminhos (todo mundo jogou / tempo esgotado):
+//   - só um jogou        -> esse jogador vence a rodada
+//   - ninguém jogou      -> empate
+//   - os dois jogaram    -> regra normal do jokenpô
+function calcularResultado(jogadas) {
+    const { jogador1, jogador2 } = jogadas;
+
+    if (jogador1 && !jogador2) return "jogador1";
+    if (!jogador1 && jogador2) return "jogador2";
+    if (!jogador1 && !jogador2) return "empate";
+
+    return determinarResultado(jogador1, jogador2);
+}
+
+// NOVO (CORREÇÃO #2): função única de fim de rodada.
+// Antes, este bloco inteiro estava duplicado: uma cópia no timeout e outra
+// no handler "jogada". Por isso o bug do placar final só existia nos dois
+// lugares ao mesmo tempo, e qualquer ajuste precisava ser feito duas vezes.
+function finalizarRodada(sala, timeout) {
+    cancelarCronometroRodada(sala);
+    sala.aceitandoJogadas = false;
+
+    const jogadas = { ...sala.jogadas };
+    const resultado = calcularResultado(jogadas);
+    console.log(`Resultado da rodada ${sala.rodada}: ${resultado}${timeout ? " (tempo esgotado)" : ""}`);
+
+    if (resultado === "jogador1" || resultado === "jogador2") {
+        sala.placarRodadas[resultado]++;
+    }
+
+    io.to(sala.codigo).emit("resultado_rodada", {
+        rodada: sala.rodada,
+        jogadas,
+        resultado,
+        timeout,
+        placar: { ...sala.placarRodadas }
+    });
+
+    sala.jogadas = { jogador1: null, jogador2: null };
+
+    const houveVencedor =
+        resultado !== "empate" &&
+        sala.placarRodadas[resultado] >= VITORIAS_PARA_GANHAR;
+
+    if (houveVencedor) {
+        sala.status = STATUS_PARTIDA.ENCERRADA;
+        emitirStatus(sala);
+
+        // RF08: quem venceu a partida ganha 1 ponto no placar da sessão.
+        // Isso precisa acontecer ANTES do emitirPlacar abaixo, que já leva o
+        // placar da sessão atualizado. O reiniciarPartida não mexe nesse
+        // campo, então ele sobrevive às revanches.
+        sala.placarSessao[resultado]++;
+
+        // CORREÇÃO #2: antes o placar NÃO era enviado neste ramo.
+        // O cliente só atualiza o placar no evento "placar", então a tela
+        // terminava a partida com o placar da rodada anterior (ex.: 2 x 1
+        // quando o resultado final era 3 x 1).
+        emitirPlacar(sala);
+
+        io.to(sala.codigo).emit("fim_partida", {
+            vencedor: resultado,
+            placar: { ...sala.placarRodadas }
+        });
+        return;
+    }
+
+    if (resultado !== "empate") {
+        sala.rodada++;
+    }
+    emitirPlacar(sala);
+
+    sala.status = STATUS_PARTIDA.CARREGANDO;
+    emitirStatus(sala);
+
+    sala.temporizadorProximaRodada = setTimeout(() => {
+        sala.temporizadorProximaRodada = null;
+
+        if (sala.status !== STATUS_PARTIDA.CARREGANDO) {
+            return;
+        }
+
+        sala.status = STATUS_PARTIDA.EM_ANDAMENTO;
+        emitirStatus(sala);
+        iniciarCronometroRodada(sala);
+    }, PAUSA_ENTRE_RODADAS_MS);
+}
+
+// CORREÇÃO #2 (refatoração): o callback do timeout agora só confere o
+// status e chama finalizarRodada(sala, true). Eram ~140 linhas duplicadas.
 function iniciarCronometroRodada(sala) {
     cancelarCronometroRodada(sala);
     io.to(sala.codigo).emit("cronometro_iniciado", { duracao: TEMPO_RODADA_MS });
     sala.aceitandoJogadas = true;
     sala.temporizadorRodada = setTimeout(() => {
-    sala.temporizadorRodada = null;
-    sala.aceitandoJogadas = false;
-    // Evita executar duas vezes a mesma rodada
+        sala.temporizadorRodada = null;
+        sala.aceitandoJogadas = false;
 
-        if (
-            sala.status !==
-            STATUS_PARTIDA.EM_ANDAMENTO
-        ) {
+        // Evita executar duas vezes a mesma rodada
+        if (sala.status !== STATUS_PARTIDA.EM_ANDAMENTO) {
             return;
         }
 
-        console.log(
-            `Sala ${sala.codigo}: tempo da rodada esgotado!`
-        );
-
-        let resultado;
-
-        // Apenas jogador 1 jogou
-
-        if (
-            sala.jogadas.jogador1 &&
-            !sala.jogadas.jogador2
-        ) {
-
-            resultado = "jogador1";
-        }
-
-        // Apenas jogador 2 jogou
-
-        else if (
-            !sala.jogadas.jogador1 &&
-            sala.jogadas.jogador2
-        ) {
-
-            resultado = "jogador2";
-        }
-
-        // Ninguém jogou
-
-        else if (
-            !sala.jogadas.jogador1 &&
-            !sala.jogadas.jogador2
-        ) {
-
-            resultado = "empate";
-        }
-
-        // Ambos jogaram
-
-        else {
-
-            resultado =
-                determinarResultado(
-                    sala.jogadas.jogador1,
-                    sala.jogadas.jogador2
-                );
-        }
-
-        if (
-            resultado === "jogador1"
-        ) {
-
-            sala.placarRodadas.jogador1++;
-        }
-
-        if (
-            resultado === "jogador2"
-        ) {
-
-            sala.placarRodadas.jogador2++;
-        }
-
-        io.to(sala.codigo)
-            .emit(
-                "resultado_rodada",
-                {
-                    rodada: sala.rodada,
-
-                    jogadas: {
-                        ...sala.jogadas
-                    },
-
-                    resultado,
-
-                    timeout: true,
-
-                    placar: {
-                        ...sala.placarRodadas
-                    }
-                }
-            );
-
-        sala.jogadas = {
-
-            jogador1: null,
-            jogador2: null
-
-        };
-        // ----------------------------------
-        // Verifica se alguém venceu a partida
-        // ----------------------------------
-
-        const houveVencedor =
-
-            resultado !== "empate"
-
-            &&
-
-            sala.placarRodadas[
-            resultado
-            ] >= VITORIAS_PARA_GANHAR;
-
-        // ----------------------------------
-        // Encerrar partida
-        // ----------------------------------
-
-        if (houveVencedor) {
-
-            sala.status = STATUS_PARTIDA.ENCERRADA;
-
-            emitirStatus(sala);
-
-            io.to(sala.codigo).emit(
-                "fim_partida",
-                {
-                    vencedor: resultado,
-                    placar: {
-                        ...sala.placarRodadas
-                    }
-                }
-            );
-        }
-
-        // ----------------------------------
-        // Próxima rodada
-        // ----------------------------------
-
- else {
-
-            if (
-                resultado !== "empate"
-            ) {
-
-                sala.rodada++;
-            }
-
-            emitirPlacar(
-                sala
-            );
-
-    sala.status =
-        STATUS_PARTIDA.CARREGANDO;
-
-    emitirStatus(
-        sala
-    );
-
-    sala.temporizadorProximaRodada =
-        setTimeout(() => { sala.temporizadorProximaRodada =null;
-
-            if (sala.status !==STATUS_PARTIDA.CARREGANDO) 
-                {return;
-            }
-
-            sala.status =STATUS_PARTIDA.EM_ANDAMENTO;  
-            emitirStatus(sala);
-            iniciarCronometroRodada(sala);
-        }, 3000);
-}
-  
-  }, TEMPO_RODADA_MS);
-
+        console.log(`Sala ${sala.codigo}: tempo da rodada esgotado!`);
+        finalizarRodada(sala, true);
+    }, TEMPO_RODADA_MS);
 }
 
 function cancelarCronometroRodada(sala) {
@@ -242,6 +182,18 @@ function reiniciarPartida(sala) {
         clearTimeout(sala.temporizador);
         sala.temporizador = null;
     }
+
+    // CORREÇÃO #3: antes este campo ficava "true" depois de um disconnect
+    // (ou de qualquer reinício). Agora a sala volta ao estado limpo:
+    // ninguém joga até um novo cronômetro de rodada ser iniciado.
+    sala.aceitandoJogadas = false;
+
+    // REVANCHE: zera os aceites. Isso roda ao iniciar uma partida, ao começar
+    // uma revanche e quando um jogador sai, então os pedidos nunca "vazam"
+    // para a partida seguinte. (Também cria o campo na primeira partida,
+    // por isso o salas.js não precisa mudar.)
+    sala.revanche = { jogador1: false, jogador2: false };
+
     sala.rodada = 1;
     sala.placarRodadas = { jogador1: 0, jogador2: 0 };
     sala.jogadas = { jogador1: null, jogador2: null };
@@ -252,7 +204,12 @@ function iniciarCarregamento(sala) {
     sala.status = STATUS_PARTIDA.CARREGANDO;
     console.log(`Sala ${sala.codigo}: ${sala.status}`);
     emitirStatus(sala);
-    iniciarCronometroRodada(sala)
+
+    // CORREÇÃO #1: removido o iniciarCronometroRodada(sala) que ficava aqui.
+    // Ele começava o timer de 10s DURANTE o carregamento (5s), então na
+    // primeira rodada os jogadores tinham só ~5s de verdade, enquanto o
+    // cliente mostrava 10s. Agora o cronômetro começa junto com o status
+    // EM_ANDAMENTO, como já acontecia nas rodadas seguintes e na revanche.
     emitirPlacar(sala);
 
     sala.temporizador = setTimeout(() => {
@@ -260,15 +217,93 @@ function iniciarCarregamento(sala) {
         sala.status = STATUS_PARTIDA.EM_ANDAMENTO;
         console.log(`Sala ${sala.codigo}: ${sala.status}`);
         emitirStatus(sala);
+
+        // CORREÇÃO #1: o cronômetro da rodada passou a ser iniciado aqui,
+        // só depois que a partida realmente entrou em andamento.
+        iniciarCronometroRodada(sala);
     }, TEMPO_CARREGAMENTO_MS);
+}
+
+// ---------------------------------------------------------------------
+// FILA DE ESPECTADORES (NOVO)
+// Quando abre uma vaga de jogador, o espectador mais antigo da fila recebe
+// um convite ("Quer entrar? Sim / Não"):
+//   - Sim: vira jogador (e a partida começa se a sala ficar completa);
+//   - Não (ou sem resposta no tempo): vai para o fim da fila e o convite
+//     passa para o próximo;
+//   - Se ninguém quiser, a sala fica aguardando um novo jogador.
+// sala.convite   = convite pendente ({ socket, timer }) ou null
+// sala.recusaram = quem já disse "não" para a vaga atual (não é convidado de novo)
+// ---------------------------------------------------------------------
+
+// Primeiro espectador da fila que ainda não recusou a vaga atual
+function proximoDaFila(sala) {
+    return sala.espectadores.find((s) => !sala.recusaram.has(s)) || null;
+}
+
+function cancelarConvite(sala) {
+    if (sala.convite) {
+        clearTimeout(sala.convite.timer);
+        sala.convite = null;
+    }
+}
+
+// Se existe vaga, não há convite pendente e há alguém na fila: convida.
+function oferecerVaga(sala) {
+    if (sala.convite) return;                      // já tem convite em aberto
+    if (sala.jogador1 && sala.jogador2) return;    // não há vaga
+
+    const proximo = proximoDaFila(sala);
+    if (!proximo) return;                          // ninguém na fila: sala aguarda
+
+    console.log(`Sala ${sala.codigo}: vaga oferecida a um espectador`);
+    sala.convite = {
+        socket: proximo,
+        timer: setTimeout(() => recusarVaga(sala, proximo, true), TEMPO_CONVITE_MS)
+    };
+    proximo.emit("convite_vaga", { duracao: TEMPO_CONVITE_MS });
+
+    // Avisa a sala só no primeiro convite de cada vaga (evita repetir a mensagem)
+    if (sala.recusaram.size === 0) {
+        io.to(sala.codigo).emit("login", "Uma vaga abriu! Convidando um espectador para jogar...");
+    }
+}
+
+// Espectador disse "não" (ou deixou o tempo acabar): vai para o fim da fila.
+function recusarVaga(sala, socket, porTempo) {
+    if (!sala.convite || sala.convite.socket !== socket) return;
+
+    cancelarConvite(sala);
+    sala.recusaram.add(socket);
+
+    sala.espectadores = sala.espectadores.filter((s) => s !== socket);
+    sala.espectadores.push(socket);
+
+    console.log(`Sala ${sala.codigo}: espectador ${porTempo ? "não respondeu" : "recusou"} a vaga`);
+    socket.emit("convite_encerrado");
+    if (porTempo) {
+        socket.emit("login", "Tempo esgotado: você continua como espectador.");
+    }
+
+    if (proximoDaFila(sala)) {
+        oferecerVaga(sala);
+    } else {
+        io.to(sala.codigo).emit("login", "Nenhum espectador quis a vaga. Aguardando novo jogador...");
+    }
 }
 
 function entrarNaSala(socket, sala) {
     let papel;
-    if (sala.jogador1 === null) {
+
+    // FILA (mudou): antes, quem entrava ocupava a vaga livre direto. Agora, se
+    // há espectador na fila esperando a vaga, o recém-chegado entra na fila
+    // (senão furaria a fila). Se ninguém na fila quer a vaga, ele ocupa a vaga.
+    const haFila = proximoDaFila(sala) !== null;
+
+    if (sala.jogador1 === null && !haFila) {
         sala.jogador1 = socket;
         papel = "jogador1";
-    } else if (sala.jogador2 === null) {
+    } else if (sala.jogador2 === null && !haFila) {
         sala.jogador2 = socket;
         papel = "jogador2";
     } else {
@@ -285,12 +320,19 @@ function entrarNaSala(socket, sala) {
         papel,
         status: sala.status,
         rodada: sala.rodada,
-        placar: { ...sala.placarRodadas }
+        placar: { ...sala.placarRodadas },
+        // RF08: quem entra depois (inclusive espectador) já vê o placar da sessão.
+        placarSessao: { ...sala.placarSessao }
     });
     io.to(sala.codigo).emit("login", `${papel === "espectador" ? "Um espectador" : nomeDoPapel(papel)} entrou na sala.`);
 
     if (papel !== "espectador" && sala.jogador1 && sala.jogador2) {
         iniciarCarregamento(sala);
+    }
+
+    // FILA: se existe vaga livre e este espectador pode ocupá-la, convida.
+    if (papel === "espectador") {
+        oferecerVaga(sala);
     }
 }
 
@@ -370,104 +412,101 @@ if (
         }
 
         sala.jogadas[jogador] = jogada;
-        if (sala.temporizadorRodada === null) {
-            iniciarCronometroRodada(sala);
-        }
+
+        // CORREÇÃO #4: removido o bloco
+        //   if (sala.temporizadorRodada === null) iniciarCronometroRodada(sala);
+        // Era código morto: logo acima já existe um return de erro quando
+        // temporizadorRodada é null, então esta condição nunca era verdadeira.
+
         console.log(`${jogador} escolheu: ${jogada}`);
 
         socket.emit("jogada_registrada", { jogada });
         socket.to(sala.codigo).emit("login", `${nomeDoPapel(jogador)} já jogou!`);
 
+        // Ainda falta a jogada do outro jogador: espera.
         if (sala.jogadas.jogador1 === null || sala.jogadas.jogador2 === null) return;
-        cancelarCronometroRodada(sala);
-        sala.aceitandoJogadas =false;
 
-        const jogadas = { ...sala.jogadas };
-        const resultado = determinarResultado(jogadas.jogador1, jogadas.jogador2);
-        console.log(`Resultado da rodada ${sala.rodada}: ${resultado}`);
-
-        if (resultado === "jogador1" || resultado === "jogador2") {
-            sala.placarRodadas[resultado]++;
-        }
-
-        io.to(sala.codigo).emit("resultado_rodada", {
-            rodada: sala.rodada,
-            jogadas,
-            resultado,
-            placar: { ...sala.placarRodadas }
-        });
-
-        sala.jogadas = { jogador1: null, jogador2: null };
-
-        const houveVencedor = resultado !== "empate" && sala.placarRodadas[resultado] >= VITORIAS_PARA_GANHAR;
-
-        if (houveVencedor) {
-            sala.status = STATUS_PARTIDA.ENCERRADA;
-            emitirStatus(sala);
-            io.to(sala.codigo).emit("fim_partida", {
-                vencedor: resultado,
-                placar: { ...sala.placarRodadas }
-            });
-        } else {
-
-    if (
-        resultado !== "empate"
-    ) {
-
-        sala.rodada++;
-    }
-
-    emitirPlacar(
-        sala
-    );
-
-    sala.status =
-        STATUS_PARTIDA.CARREGANDO;
-
-    emitirStatus(
-        sala
-    );
-
-    sala.temporizadorProximaRodada =
-        setTimeout(() => {
-
-            sala.temporizadorProximaRodada =
-                null;
-
-            if (
-                sala.status !==
-                STATUS_PARTIDA.CARREGANDO
-            ) {
-                return;
-            }
-
-            sala.status =
-                STATUS_PARTIDA.EM_ANDAMENTO;
-
-            emitirStatus(
-                sala
-            );
-
-            iniciarCronometroRodada(
-                sala
-            );
-
-        }, 3000);
-    }
+        // CORREÇÃO #2 (refatoração): todo o bloco que calculava o resultado,
+        // atualizava o placar, emitia os eventos e agendava a próxima rodada
+        // (cerca de 60 linhas) foi substituído por esta chamada.
+        finalizarRodada(sala, false);
     });
 
     socket.on("revanche", () => {
         const sala = consultarSala(socket.data.codigo);
         if (!sala) return;
         if (sala.status !== STATUS_PARTIDA.ENCERRADA) return;
-        if (!papelDoSocket(sala, socket)) return; // espectador não pede revanche
+        const papel = papelDoSocket(sala, socket);
+        if (!papel) return; // espectador não pede revanche
 
+        // REVANCHE (aceite dos dois): antes, o clique de UM jogador já
+        // iniciava a nova partida. Agora cada clique só registra o aceite
+        // daquele jogador, e a partida começa quando os dois tiverem aceitado.
+        if (sala.revanche[papel]) return; // já aceitou: ignora clique repetido
+        sala.revanche[papel] = true;
+        console.log(`Sala ${sala.codigo}: ${papel} aceitou a revanche`);
+
+        // Ainda falta o outro jogador: avisa a sala e espera.
+        if (!(sala.revanche.jogador1 && sala.revanche.jogador2)) {
+            io.to(sala.codigo).emit("revanche_status", { ...sala.revanche });
+            io.to(sala.codigo).emit("login", `${nomeDoPapel(papel)} quer revanche.`);
+            return;
+        }
+
+        // Os dois aceitaram: nova partida (o reiniciarPartida zera os aceites).
         reiniciarPartida(sala);
         sala.status = STATUS_PARTIDA.EM_ANDAMENTO;
         emitirStatus(sala);
         emitirPlacar(sala);
         iniciarCronometroRodada(sala)
         io.to(sala.codigo).emit("login", "Nova partida iniciada!");
+    });
+
+    // FILA (NOVO): o espectador convidado respondeu "Sim, quero jogar".
+    socket.on("aceitar_vaga", () => {
+        const sala = consultarSala(socket.data.codigo);
+        if (!sala) return;
+        // Só vale para quem realmente está com o convite em aberto
+        if (!sala.convite || sala.convite.socket !== socket) return;
+
+        cancelarConvite(sala);
+        socket.emit("convite_encerrado");
+
+        const papel =
+            sala.jogador1 === null ? "jogador1" :
+            sala.jogador2 === null ? "jogador2" : null;
+
+        if (!papel) {
+            return socket.emit("erro", { mensagem: "A vaga já foi preenchida." });
+        }
+
+        sala.espectadores = sala.espectadores.filter((s) => s !== socket);
+        sala[papel] = socket;
+        console.log(`Sala ${sala.codigo}: espectador virou ${papel}`);
+
+        // Reenvia sala_entrada com o papel novo: o cliente já sabe tratar isso
+        socket.emit("sala_entrada", {
+            codigo: sala.codigo,
+            papel,
+            status: sala.status,
+            rodada: sala.rodada,
+            placar: { ...sala.placarRodadas },
+            placarSessao: { ...sala.placarSessao }
+        });
+        io.to(sala.codigo).emit("login", `Um espectador entrou como ${nomeDoPapel(papel)}.`);
+
+        if (sala.jogador1 && sala.jogador2) {
+            iniciarCarregamento(sala);   // sala completa: nova partida começa
+        } else {
+            oferecerVaga(sala);          // ainda sobra vaga: convida o próximo
+        }
+    });
+
+    // FILA (NOVO): o espectador convidado respondeu "Não".
+    socket.on("recusar_vaga", () => {
+        const sala = consultarSala(socket.data.codigo);
+        if (!sala) return;
+        recusarVaga(sala, socket, false);
     });
 
     socket.on("disconnect", () => {
@@ -480,14 +519,33 @@ if (
 
         if (papel) {
             sala[papel] = null;
+
+            // RF08: o placar da sessão pertence a esta dupla de jogadores.
+            // Se alguém sai, quem entrar no lugar começa do zero (o
+            // emitirPlacar logo abaixo já avisa os clientes).
+            sala.placarSessao = { jogador1: 0, jogador2: 0 };
+
             reiniciarPartida(sala);
             sala.status = STATUS_PARTIDA.AGUARDANDO;
             emitirStatus(sala);
             emitirPlacar(sala);
             io.to(sala.codigo).emit("logout", `${nomeDoPapel(papel)} saiu. Aguardando novo jogador...`);
+
+            // FILA: abriu uma vaga nova. Todos na fila podem ser convidados
+            // de novo (zera quem tinha recusado a vaga anterior).
+            sala.recusaram.clear();
+            oferecerVaga(sala);
         } else {
+            // FILA: se este espectador estava com o convite em aberto,
+            // cancela o convite (e o timer) antes de removê-lo.
+            if (sala.convite && sala.convite.socket === socket) {
+                cancelarConvite(sala);
+            }
             sala.espectadores = sala.espectadores.filter((s) => s !== socket);
             io.to(sala.codigo).emit("logout", "Um espectador saiu.");
+
+            // O convite que ele segurava passa para o próximo da fila.
+            oferecerVaga(sala);
         }
 
         if (!sala.jogador1 && !sala.jogador2 && sala.espectadores.length === 0) {

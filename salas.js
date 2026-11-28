@@ -1,4 +1,3 @@
-
 //Constantes dos stados possíveis de uma partida
 const STATUS_PARTIDA = {
     AGUARDANDO: "AGUARDANDO_OPONENTE",
@@ -46,7 +45,11 @@ function criarSala() {
             jogador2: null
         },
         placarSessao: { jogador1: 0, jogador2: 0 },
-        versao: 0
+        versao: 0,
+
+        // FILA DE ESPECTADORES (NOVO)
+        convite: null,              // convite de vaga pendente: { socket, timer } ou null
+        recusaram: new Set()        // espectadores que já recusaram a vaga atual
     };
     salas.set(codigo, sala);
     return sala;
