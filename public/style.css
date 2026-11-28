@@ -46,8 +46,10 @@ h2 {
     display: flex;
     align-items: center;
     flex-direction: column;
-    margin-top: 5vh;           /* antes: 10% */
-    padding: 0 16px;           /* RESPONSIVO: não encosta nas bordas da tela */
+    margin-top: 5vh;
+    /* antes: 10% */
+    padding: 0 16px;
+    /* RESPONSIVO: não encosta nas bordas da tela */
     box-sizing: border-box;
 }
 
@@ -58,7 +60,8 @@ h2 {
     background-color: beige;
     cursor: pointer;
     transition: background-color 0.2s, transform 0.2s;
-    touch-action: manipulation; /* evita zoom por toque duplo nos botões */
+    touch-action: manipulation;
+    /* evita zoom por toque duplo nos botões */
 }
 
 .tela1 button:hover {
@@ -67,7 +70,8 @@ h2 {
 
 .criar-sala {
     display: flex;
-    flex-wrap: wrap;           /* RESPONSIVO: label e botão quebram de linha se faltar espaço */
+    flex-wrap: wrap;
+    /* RESPONSIVO: label e botão quebram de linha se faltar espaço */
     justify-content: center;
     align-items: center;
     gap: 10px;
@@ -83,7 +87,8 @@ h2 {
 .formulario {
     display: flex;
     gap: 0;
-    width: min(90vw, 800px);   /* RESPONSIVO: ocupa até 90% da tela, máx. 420px */
+    width: min(90vw, 800px);
+    /* RESPONSIVO: ocupa até 90% da tela, máx. 420px */
 }
 
 .formulario input {
@@ -91,7 +96,8 @@ h2 {
     /* min-width: 0;              deixa o input encolher dentro do flex */
     padding: 1.5vh;
     border: none;
-    font-size: 18px;           /* 16px+ evita o zoom automático do iOS ao focar */
+    font-size: 18px;
+    /* 16px+ evita o zoom automático do iOS ao focar */
     outline: none;
     flex: 1;
     border-bottom-left-radius: 10px;
@@ -106,6 +112,39 @@ h2 {
     padding: 1.2vh 1.6vh;
     outline: none;
     border: none;
+}
+
+.lista-salas {
+    list-style: none;
+    padding: 0;
+    margin: 0.5rem 0;
+    width: min(90vw, 800px);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.lista-salas li {
+    color: azure;
+    font-family: 'Times New Roman', Times, serif;
+    font-size: clamp(1.1rem, 4vw, 1.5rem);
+    text-align: center;
+}
+
+.lista-salas button {
+    width: 100%;
+    padding: 10px 16px;
+    font-size: clamp(1.1rem, 4vw, 1.5rem);
+    font-family: 'Times New Roman', Times, serif;
+    border: none;
+    border-radius: 10px;
+    background-color: beige;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.lista-salas button:hover {
+    background-color: rgb(241, 215, 181);
 }
 
 /* Mensagem do lobby (só a última) */
@@ -132,7 +171,8 @@ h2 {
 .jogadas {
     display: flex;
     justify-content: center;
-    gap: clamp(10px, 3vw, 30px);   /* antes: 30px fixo */
+    gap: clamp(10px, 3vw, 30px);
+    /* antes: 30px fixo */
     margin-top: 1rem;
 }
 
@@ -248,7 +288,8 @@ h2 {
 /* Log com altura fixa e rolagem interna */
 #log {
     width: min(92vw, 700px);
-    height: clamp(120px, 22vh, 200px);   /* RESPONSIVO: menor em telas baixas */
+    height: clamp(120px, 22vh, 200px);
+    /* RESPONSIVO: menor em telas baixas */
     overflow-y: auto;
     background-color: rgba(0, 0, 0, 0.5);
     border-radius: 10px;

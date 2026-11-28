@@ -13,6 +13,7 @@ const resultadoEl = document.getElementById("resultado");
 const log = document.getElementById("log");
 const loglobby = document.getElementById("loglobby");
 const botaoRevanche = document.getElementById("revanche");
+const listaSalasEl = document.getElementById("listaSalas");
 
 // NOVO: elementos adicionados no index.html
 const placarSessaoEl = document.getElementById("placarSessao");           // RF08: placar da sessão em linha própria
@@ -59,7 +60,7 @@ const estado = {
     // FILA: convite para o espectador ocupar uma vaga de jogador.
     convite: false,
     fimConvite: null,
-
+    salas: [],
     jaJoguei: false,
     jogadaEscolhida: null,               // "pedra" | "papel" | "tesoura" | null
     ultimaRodada: null,                  // { rodada, jogadas, resultado, placar }
@@ -162,6 +163,26 @@ function renderizar() {
     telaSala.classList.toggle("hidden", !estado.emSala);
     loglobby.textContent = estado.erroLobby;
 
+    // Lista de salas do lobby
+    if (estado.salas.length === 0) {
+        const vazio = document.createElement("li");
+        vazio.textContent = "Nenhuma sala disponível. Crie a primeira!";
+        listaSalasEl.replaceChildren(vazio);
+    } else {
+        listaSalasEl.replaceChildren(...estado.salas.map((sala) => {
+            const item = document.createElement("li");
+            const botao = document.createElement("button");
+            botao.textContent =
+                `Sala ${sala.codigo} — ${sala.jogadores}/2 jogadores, ${sala.espectadores} espectador(es)`;
+            botao.addEventListener("click", () => {
+                estado.erroLobby = "";
+                socket.emit("entrar_sala", { codigo: sala.codigo });
+            });
+            item.appendChild(botao);
+            return item;
+        }));
+    }
+
     if (!estado.emSala) return;
 
     // Cabeçalho da sala
@@ -243,11 +264,15 @@ const handlers = {
         });
     },
 
+    lista_salas(salas) {
+        estado.salas = salas;
+    },
+
     status_partida({ status }) {
         const anterior = estado.status;
         estado.status = status;
 
-        if (status === "AGUARDANDO_OPONENTE"  ||
+        if (status === "AGUARDANDO_OPONENTE" ||
             (anterior === "ENCERRADA" && status !== "ENCERRADA")) {
             estado.ultimaRodada = null;
             estado.vencedor = null;
