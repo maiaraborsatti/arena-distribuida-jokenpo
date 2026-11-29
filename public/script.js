@@ -1,5 +1,16 @@
 // CONEXÃO
 const socket = io();
+// Detecta quando o usuário sai da página,
+// inclusive pelas setas de navegação do navegador.
+window.addEventListener("pagehide", () => {
+    socket.disconnect();
+});
+// Detecta quando a página é restaurada pelo histórico do navegador.
+window.addEventListener("pageshow", (event) => {
+    if (event.persisted) {
+        window.location.reload();
+    }
+});
 
 // ELEMENTOS DO DOM
 const telaLobby = document.getElementById("lobby");
@@ -67,7 +78,10 @@ const estado = {
     vencedor: null,                      // "jogador1" | "jogador2" | null
     logs: [],
     erroLobby: "",
-    fimCronometro: null
+    fimCronometro: null,
+
+    // REVELAÇÃO (NOVO): true na pausa entre a última jogada e o resultado da rodada
+    revelando: false
 };
 
 function souJogador() {
@@ -83,6 +97,13 @@ function registrarLog(mensagem) {
 
 // TEXTOS (funções puras: leem dados e devolvem string)
 function textoStatus() {
+    // REVELAÇÃO (NOVO): durante a pausa antes do resultado
+    if (estado.revelando) return "Revelando o resultado...";
+
+    if (estado.status === "CARREGANDO_PARTIDA" && estado.ultimaRodada) {
+    return `Rodada ${estado.rodada} começando...`;
+}
+
     if (estado.status === "EM_ANDAMENTO" && souJogador()) {
         return estado.jaJoguei ? "Aguardando o adversário jogar..." : "Faça sua jogada!";
     }
@@ -186,15 +207,15 @@ function renderizar() {
     if (!estado.emSala) return;
 
     // Cabeçalho da sala
-    tipoJogador.textContent = `Sala ${estado.codigo} — você é: ${estado.papel}`;
+    tipoJogador.textContent = estado.papel === "espectador" ? "Espectador" : NOMES[estado.papel];
+    document.getElementById("idSala").textContent = estado.codigo;
     statusPartida.textContent = textoStatus();
 
     placarEl.textContent =
         `Rodada ${estado.rodada} — Jogador 1: ${estado.placar.jogador1} | Jogador 2: ${estado.placar.jogador2}`;
 
     // RF08 (mudou): o placar da sessão agora tem uma linha própria (#placarSessao no index.html)
-    placarSessaoEl.textContent =
-        `Placar da sessão — Jogador 1: ${estado.placarSessao.jogador1} | Jogador 2: ${estado.placarSessao.jogador2}`;
+    placarSessaoEl.textContent = `J1: ${estado.placarSessao.jogador1} x J2: ${estado.placarSessao.jogador2}`;
 
     resultadoEl.textContent = textoResultado();
 
@@ -260,7 +281,8 @@ const handlers = {
             ultimaRodada: null,
             vencedor: null,
             erroLobby: "",
-            fimCronometro: null
+            fimCronometro: null,
+            revelando: false                                              // REVELAÇÃO (NOVO)
         });
     },
 
@@ -271,6 +293,7 @@ const handlers = {
     status_partida({ status }) {
         const anterior = estado.status;
         estado.status = status;
+        estado.revelando = false;   // REVELAÇÃO (NOVO): qualquer mudança de status encerra a pausa
 
         if (status === "AGUARDANDO_OPONENTE" ||
             (anterior === "ENCERRADA" && status !== "ENCERRADA")) {
@@ -323,7 +346,15 @@ const handlers = {
         estado.jogadaEscolhida = jogada;
     },
 
+    // REVELAÇÃO (NOVO): os dois jogaram; o servidor espera um pouco antes do resultado.
+    // O cronômetro some, porque a rodada já não aceita jogadas.
+    revelando_resultado() {
+        estado.revelando = true;
+        estado.fimCronometro = null;
+    },
+
     resultado_rodada(dados) {
+        estado.revelando = false;   // REVELAÇÃO (NOVO): a pausa acabou
         estado.ultimaRodada = dados;
         estado.jaJoguei = false;
         estado.jogadaEscolhida = null;
@@ -390,12 +421,7 @@ document.getElementById("criarSala").addEventListener("click", () => {
     socket.emit("criar_sala");
 });
 
-document.getElementById("entrarSala").addEventListener("click", () => {
-    const codigo = document.getElementById("codigoSala").value.trim().toUpperCase();
-    estado.erroLobby = "";
-    renderizar();
-    socket.emit("entrar_sala", { codigo });
-});
+
 
 // Desenho inicial
 renderizar();

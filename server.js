@@ -21,6 +21,7 @@ const PAUSA_ENTRE_RODADAS_MS = 3000;
 const TEMPO_CONVITE_MS = 15000;
 const VITORIAS_PARA_GANHAR = 3; // Alterado de 2 para 3 Número de vitórias necessárias para encerrar a partida
 const JOGADAS_VALIDAS = ["pedra", "papel", "tesoura"];
+const TEMPO_REVELACAO_MS = 1500;
 
 app.use(express.static("public"));
 
@@ -200,6 +201,12 @@ function reiniciarPartida(sala) {
         clearTimeout(sala.temporizador);
         sala.temporizador = null;
     }
+    
+    if (sala.temporizadorRevelacao) {
+        clearTimeout(sala.temporizadorRevelacao);
+        sala.temporizadorRevelacao = null;
+    }
+
 
     // CORREÇÃO #3: antes este campo ficava "true" depois de um disconnect
     // (ou de qualquer reinício). Agora a sala volta ao estado limpo:
@@ -449,8 +456,18 @@ if (
         // CORREÇÃO #2 (refatoração): todo o bloco que calculava o resultado,
         // atualizava o placar, emitia os eventos e agendava a próxima rodada
         // (cerca de 60 linhas) foi substituído por esta chamada.
-        finalizarRodada(sala, false);
-    });
+        // Os dois jogaram: pausa curta antes de revelar o resultado.
+        // Para o cronômetro e trava novas jogadas durante a espera.
+        cancelarCronometroRodada(sala);
+        sala.aceitandoJogadas = false;
+        io.to(sala.codigo).emit("revelando_resultado");   // opcional (passo 4)
+
+        sala.temporizadorRevelacao = setTimeout(() => {
+            sala.temporizadorRevelacao = null;
+            if (sala.status !== STATUS_PARTIDA.EM_ANDAMENTO) return; // alguém saiu nesse meio-tempo
+            finalizarRodada(sala, false);
+        }, TEMPO_REVELACAO_MS);
+            });
 
     socket.on("revanche", () => {
         const sala = consultarSala(socket.data.codigo);

@@ -6,75 +6,101 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Jokenpô</title>
 
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
 
-    <!-- Primeira tela: criar sala ou entrar com um código -->
+    <!-- Tela 1: criar sala ou entrar em uma existente.
+         O logo faz parte da imagem de fundo, então o h1 fica só para leitores de tela. -->
     <section id="lobby" class="tela1">
 
-        <h1>Jokenpô</h1>
+        <h1 class="sr-only">Jokenpô</h1>
 
         <div class="criar-sala">
-            <label>Iniciar nova sala</label>
-            <button id="criarSala">Criar Sala</button>
+            <p class="chamada">Crie uma nova sala para jogar!</p>
+            <button id="criarSala">Criar nova sala</button>
         </div>
 
         <h2>Salas disponíveis</h2>
         <ul id="listaSalas" class="lista-salas"></ul>
-        <!-- log da sala -->
+
+        <!-- Mensagem do lobby -->
         <div id="loglobby"></div>
 
     </section>
 
 
-    <!-- Mostrar/esconder é só trocar a classe "hidden". -->
+    <!-- Tela 2: partida. Mostrar/esconder é só trocar a classe "hidden". -->
     <section id="sala" class="tela2 hidden">
 
-        <h1>Jokenpô</h1>
+        <header class="topo">
+            <h1 class="logo"><img src="./sources/logo.png" alt="Jokenpô" width="250" height="55"></h1>
 
-        <!-- Identificação do jogador -->
-        <p id="tipoJogador">Conectando...</p>
-
-        <!-- Status atual da partida -->
-        <p id="statusPartida">Aguardando outro jogador...</p>
-
-        <!-- FILA (NOVO): convite para o espectador ocupar uma vaga de jogador.
-             Fica escondido; o script mostra só para o espectador convidado. -->
-        <div id="convite" class="convite hidden">
-            <p>Uma vaga de jogador abriu! Quer entrar na partida?</p>
-            <p id="conviteCronometro" class="info"></p>
-            <div class="convite-botoes">
-                <button id="aceitarVaga">Sim, quero jogar</button>
-                <button id="recusarVaga">Não</button>
+            <div class="identidade">
+                <p id="tipoJogador">Conectando...</p>
+                <span class="coroa" aria-hidden="true">👑</span>
+                <!-- Placar da sessão (vitórias acumuladas entre revanches) -->
+                <p id="placarSessao" class="info"></p>
             </div>
-        </div>
 
-        <!-- Placar e rodada (atualizados pelo evento "placar") -->
-        <p id="placar" class="info"></p>
-        <!-- RF08 (NOVO): placar da sessão (vitórias de partidas, acumuladas entre revanches) -->
-        <p id="placarSessao" class="info"></p>
-        <!-- Cronometro de cada rodada -->
-        <p id="cronometro" class="info"></p>
-        <!-- Resultado é substituído em cada rodada -->
-        <p id="resultado" class="info"></p>
+           
+            <div class="sala-id">ID da sala: <span id="idSala"></span></div>
+        </header>
 
-        <!-- Botões de escolha (começam desabilitados; o script libera na hora certa) -->
-        <div class="jogadas">
-            <button id="pedra" disabled>✊</button>
-            <button id="papel" disabled>✋</button>
-            <button id="tesoura" disabled>✌️</button>
-        </div>
+        <main class="partida">
 
-        <!-- Aparece só quando a partida termina. Os DOIS jogadores precisam aceitar;
-             o script troca o texto do botão ("Pedir revanche", "Aguardando o adversário...",
-             "Aceitar revanche...") e o desabilita depois que o jogador já aceitou. -->
-        <button id="revanche" class="hidden">Pedir revanche</button>
+            <div class="painel">
+                <!-- Rodada e pontos da partida -->
+                <p id="placar" class="info"></p>
 
-        <!-- Log de mensagens da sala (agora com altura fixa e rolagem) -->
-        <h2>LOGS DA SALA</h2>
-        <div id="log"></div>
+                <!-- Botões de jogada (começam desabilitados; o script libera na hora certa) -->
+                <div class="jogadas">
+                    <button id="pedra" disabled>
+                        <img src="./sources/pedra.png" alt="">
+                        <span>Pedra</span>
+                    </button>
+                    <button id="papel" disabled>
+                        <img src="./sources/papel.png" alt="">
+                        <span>Papel</span>
+                    </button>
+                    <button id="tesoura" disabled>
+                        <img src="./sources/tesoura.png" alt="">
+                        <span>Tesoura</span>
+                    </button>
+                </div>
+
+                <!-- Resultado da rodada e status da partida -->
+                <p id="resultado" class="info"></p>
+                <p id="statusPartida" class="info">Aguardando outro jogador...</p>
+
+                <!-- Convite para o espectador ocupar uma vaga de jogador -->
+                <div id="convite" class="convite hidden">
+                    <p>Uma vaga de jogador abriu! Quer entrar na partida?</p>
+                    <p id="conviteCronometro" class="info"></p>
+                    <div class="convite-botoes">
+                        <button id="aceitarVaga">Sim, quero jogar</button>
+                        <button id="recusarVaga">Não</button>
+                    </div>
+                </div>
+
+                <!-- Aparece só quando a partida termina; o script troca o texto e o desabilita -->
+                <button id="revanche" class="hidden">Pedir revanche</button>
+            </div>
+
+            <aside class="lateral">
+                <p id="cronometro" class="info"></p>
+
+                <fieldset class="logs">
+                    <legend>Logs da sala</legend>
+                    <div id="log"></div>
+                </fieldset>
+            </aside>
+
+        </main>
 
     </section>
 
