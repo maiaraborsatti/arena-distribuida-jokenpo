@@ -1,7 +1,20 @@
 // CONEXÃO
-const socket = io();
-// Detecta quando o usuário sai da página,
-// inclusive pelas setas de navegação do navegador.
+// RECONEXÃO: cada guia tem um token. O sessionStorage sobrevive ao F5,
+// mas é apagado quando a guia é fechada.
+// (crypto.randomUUID não funciona em http://IP, por isso getRandomValues)
+let token = sessionStorage.getItem("token");
+if (!token) {
+    token = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(16)).join("-");
+    sessionStorage.setItem("token", token);
+}
+
+// auth como função: é reavaliada a cada (re)conexão
+const socket = io({
+    auth: (enviar) => enviar({ token, naSala: Boolean(history.state?.emSala) })
+});
+
+// Detecta quando a página é descarregada (F5, fechar a guia, trocar de site).
+// O servidor espera alguns segundos antes de considerar que a pessoa saiu.
 window.addEventListener("pagehide", () => {
     socket.disconnect();
 });
@@ -81,7 +94,11 @@ const estado = {
     fimCronometro: null,
 
     // REVELAÇÃO (NOVO): true na pausa entre a última jogada e o resultado da rodada
-    revelando: false
+    revelando: false,
+
+    // RECONEXÃO
+    pausada: false,                      // esperando um jogador voltar
+    aviso: ""                            // problema na minha conexão
 };
 
 function souJogador() {
@@ -97,6 +114,10 @@ function registrarLog(mensagem) {
 
 // TEXTOS (funções puras: leem dados e devolvem string)
 function textoStatus() {
+    // RECONEXÃO
+    if (estado.aviso) return estado.aviso;
+    if (estado.pausada) return "Partida pausada: aguardando o jogador voltar...";
+
     // REVELAÇÃO (NOVO): durante a pausa antes do resultado
     if (estado.revelando) return "Revelando o resultado...";
 
@@ -226,7 +247,8 @@ function renderizar() {
     atualizarCronometroConvite();
 
     // Botões de jogada
-    const podeJogar = souJogador() && estado.status === "EM_ANDAMENTO" && !estado.jaJoguei;
+    const podeJogar = souJogador() && estado.status === "EM_ANDAMENTO" && !estado.jaJoguei &&
+        !estado.pausada && !estado.aviso;
     Object.entries(botoesJogada).forEach(([nome, botao]) => {
         botao.disabled = !podeJogar;
         botao.classList.toggle("selecionado", estado.jogadaEscolhida === nome);
@@ -243,7 +265,7 @@ function renderizar() {
         const euAceitei = estado.revanche[estado.papel];
         const adversarioAceitou = estado.revanche[adversario];
 
-        botaoRevanche.disabled = euAceitei;
+        botaoRevanche.disabled = euAceitei || Boolean(estado.aviso);
         botaoRevanche.textContent = euAceitei
             ? "Aguardando o adversário..."
             : adversarioAceitou
@@ -264,7 +286,11 @@ function renderizar() {
 // Cada handler só altera o estado. A renderização roda depois.
 const handlers = {
     // RF08 / REVANCHE: agora também recebe o placarSessao e zera os aceites.
-    sala_entrada({ codigo, papel, status, rodada, placar, placarSessao }) {
+    sala_entrada({ codigo, papel, status, rodada, placar, placarSessao, revanche,
+                   ultimaRodada, vencedor, jogada, tempoRestante, revelando, pausada }) {
+        // Cria uma entrada no histórico: assim a seta "voltar" significa "sair da sala"
+        if (!history.state?.emSala) history.pushState({ emSala: true }, "");
+
         Object.assign(estado, {
             emSala: true,
             codigo,
@@ -273,17 +299,43 @@ const handlers = {
             rodada,
             placar,
             placarSessao: placarSessao || { jogador1: 0, jogador2: 0 },   // RF08
-            revanche: { jogador1: false, jogador2: false },               // REVANCHE
+            revanche,                                                     // REVANCHE
             convite: false,                                               // FILA: ao virar jogador, o convite some
             fimConvite: null,
-            jaJoguei: false,
-            jogadaEscolhida: null,
-            ultimaRodada: null,
-            vencedor: null,
+            jaJoguei: Boolean(jogada),
+            jogadaEscolhida: jogada,
+            ultimaRodada,
+            vencedor,
             erroLobby: "",
-            fimCronometro: null,
-            revelando: false                                              // REVELAÇÃO (NOVO)
+            fimCronometro: tempoRestante === null ? null : Date.now() + tempoRestante,
+            revelando,                                                    // REVELAÇÃO (NOVO)
+            pausada,
+            aviso: ""
         });
+    },
+
+    // RECONEXÃO
+    partida_pausada() {
+        estado.pausada = true;
+        estado.revelando = false;
+        estado.fimCronometro = null;
+    },
+
+    sessao_expirada() {
+        history.replaceState(null, "");
+        voltarAoLobby();
+        estado.erroLobby = "Sua sessão na sala expirou.";
+    },
+
+    connect() {
+        estado.aviso = "";
+    },
+
+    disconnect(motivo) {
+        estado.fimCronometro = null;
+        estado.aviso = motivo === "io server disconnect"
+            ? "Esta sessão foi aberta em outra guia."
+            : "Conexão perdida. Reconectando...";
     },
 
     lista_salas(salas) {
@@ -294,6 +346,7 @@ const handlers = {
         const anterior = estado.status;
         estado.status = status;
         estado.revelando = false;   // REVELAÇÃO (NOVO): qualquer mudança de status encerra a pausa
+        estado.pausada = false;     // RECONEXÃO: se continuar pausada, o servidor avisa em seguida
 
         if (status === "AGUARDANDO_OPONENTE" ||
             (anterior === "ENCERRADA" && status !== "ENCERRADA")) {
@@ -385,6 +438,36 @@ const handlers = {
     }
 };
 
+// RECONEXÃO: limpa tudo o que é da sala
+function voltarAoLobby() {
+    Object.assign(estado, {
+        emSala: false,
+        codigo: null,
+        papel: null,
+        status: "AGUARDANDO_OPONENTE",
+        convite: false,
+        fimConvite: null,
+        fimCronometro: null,
+        ultimaRodada: null,
+        vencedor: null,
+        pausada: false,
+        logs: []
+    });
+}
+
+// Setas do navegador
+window.addEventListener("popstate", (event) => {
+    if (!event.state?.emSala) {
+        // "Voltar": sai da sala
+        socket.emit("sair_sala");
+        voltarAoLobby();
+        renderizar();
+    } else if (!estado.emSala) {
+        // "Avançar" depois de ter saído: não há sala para onde voltar
+        history.replaceState(null, "");
+    }
+});
+
 // Ponto único de entrada dos eventos do servidor:
 // atualiza o estado e, em seguida, redesenha a tela.
 Object.entries(handlers).forEach(([evento, handler]) => {
@@ -421,7 +504,9 @@ document.getElementById("criarSala").addEventListener("click", () => {
     socket.emit("criar_sala");
 });
 
-
+document.getElementById("sairSala").addEventListener("click", () => {
+    if (confirm("Deseja sair da sala?")) history.back();
+});
 
 // Desenho inicial
 renderizar();
