@@ -1,260 +1,391 @@
+:root {
+    --preto: #121212;
+    --laranja: #e08a00;
+    --azul: #0a1fe0;
+    --vermelho: #e00000;
+    --ouro: #f5b01a;
+    --verde: #7ed957;
+    --branco: #fff;
+    --raio: 16px;
+    --borda: 3px solid var(--branco);
+
+    /* Fundos: o do lobby já tem o logo embutido; a sala usa só a cor de
+       fundo da página (o logo dela é a imagem sources/logo.png). */
+    --bg-lobby: url('./sources/jokenpo.png');
+    --bg-sala: none;
+}
+
+* {
+    box-sizing: border-box;
+}
+
 body {
     margin: 0;
-    /* RESPONSIVO: dvh acompanha a barra de endereço do celular (100vh cortava a tela) */
     min-height: 100vh;
     min-height: 100dvh;
-
-    background-image: url('./sources/jokenpo.png');
-    background-size: cover;
-    background-position: center;
-    background-repeat: no-repeat;
+    background: var(--preto) var(--bg-lobby) center top / cover no-repeat;
+    color: var(--branco);
+    font-family: 'Open Sans', system-ui, sans-serif;
+    font-weight: 700;
 }
 
-/* RESPONSIVO: clamp(mínimo, ideal, máximo) -> a fonte cresce com a largura
-   da tela, mas nunca passa dos limites. Antes era 3.5rem fixo. */
-p {
-    font-family: 'Times New Roman', Times, serif;
-    font-size: clamp(1.4rem, 5vw, 3.5rem);
-    color: azure;
-    margin-bottom: 0;
-    text-align: center;
+/* Quando a sala está visível, troca o fundo (sem precisar mexer no JS) */
+body:has(#sala:not(.hidden)) {
+    background-image: var(--bg-sala);
 }
 
-label {
-    font-size: clamp(1.6rem, 5vw, 3.5rem);
-    color: azure;
-    text-align: center;
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
 }
 
-h1 {
-    font-size: clamp(2rem, 7vw, 3.5rem);
-    color: azure;
-    margin: 0.4em 0;
-}
-
-h2 {
-    font-size: clamp(1.1rem, 3.5vw, 1.5rem);
-    color: azure;
-}
-
-/* Classe utilitária para esconder; o JS só adiciona/remove "hidden" */
+/* O JS só adiciona/remove "hidden" */
 .hidden {
     display: none !important;
 }
 
+h2 {
+    margin: 8px 0 0;
+    font-size: 1rem;
+}
+
+.logo {
+    margin: 0;
+    line-height: 0;
+}
+
+/* Logo da tela da partida (o do lobby continua dentro da imagem de fundo) */
+.logo img {
+    display: block;
+    width: clamp(150px, 18vw, 250px);
+    height: auto;
+}
+
+.info {
+    margin: 0;
+    text-align: center;
+    white-space: pre-line;
+    font-size: clamp(1rem, 3vw, 1.5rem);
+}
+
+button {
+    touch-action: manipulation;
+}
+
+/* ---------- Tela 1: lobby ---------- */
+
 .tela1 {
     display: flex;
-    align-items: center;
     flex-direction: column;
-    margin-top: 5vh;
-    /* antes: 10% */
-    padding: 0 16px;
-    /* RESPONSIVO: não encosta nas bordas da tela */
-    box-sizing: border-box;
-}
-
-.tela1 button {
-    font-size: 1.2rem;
-    font-family: 'Times New Roman', Times, serif;
-    border-color: bisque;
-    background-color: beige;
-    cursor: pointer;
-    transition: background-color 0.2s, transform 0.2s;
-    touch-action: manipulation;
-    /* evita zoom por toque duplo nos botões */
-}
-
-.tela1 button:hover {
-    background-color: rgb(241, 215, 181);
+    align-items: center;
+    gap: 14px;
+    /* espaço para o logo que está na imagem de fundo; ajuste se precisar */
+    padding: clamp(130px, 26vh, 260px) 16px 32px;
+    text-align: center;
 }
 
 .criar-sala {
     display: flex;
-    flex-wrap: wrap;
-    /* RESPONSIVO: label e botão quebram de linha se faltar espaço */
-    justify-content: center;
+    flex-direction: column;
     align-items: center;
-    gap: 10px;
+    gap: 16px;
 }
 
-.criar-sala button {
-    padding: 1.3vh 2vh;
-    border: none;
-    outline: none;
-    border-radius: 10px;
+.chamada {
+    margin: 0;
+    font-size: clamp(1rem, 2.6vw, 1.1rem);
 }
 
-.formulario {
-    display: flex;
-    gap: 0;
-    width: min(90vw, 800px);
-    /* RESPONSIVO: ocupa até 90% da tela, máx. 420px */
+#criarSala {
+    padding: 14px 32px;
+    font: inherit;
+    font-size: clamp(1rem, 3vw, 1.2rem);
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--branco);
+    background: var(--azul);
+    border: 3px solid #e8d8d0;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: transform 0.15s, box-shadow 0.15s;
 }
 
-.formulario input {
-    box-sizing: border-box;
-    /* min-width: 0;              deixa o input encolher dentro do flex */
-    padding: 1.5vh;
-    border: none;
-    font-size: 18px;
-    /* 16px+ evita o zoom automático do iOS ao focar */
-    outline: none;
-    flex: 1;
-    border-bottom-left-radius: 10px;
-    border-top-left-radius: 10px;
-    border-right: 2px solid #000;
-    text-align: center;
-}
-
-.formulario button {
-    border-top-right-radius: 10px;
-    border-bottom-right-radius: 10px;
-    padding: 1.2vh 1.6vh;
-    outline: none;
-    border: none;
+#criarSala:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 0 18px var(--azul);
 }
 
 .lista-salas {
     list-style: none;
+    margin: 0;
     padding: 0;
-    margin: 0.5rem 0;
-    width: min(90vw, 800px);
+    width: min(90vw, 500px);
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 18px;
 }
 
-.lista-salas li {
-    color: azure;
-    font-family: 'Times New Roman', Times, serif;
-    font-size: clamp(1.1rem, 4vw, 1.5rem);
-    text-align: center;
+/* Aviso de lista vazia (li sem botão) */
+.lista-salas li:not(:has(button)) {
+    padding: 14px 16px;
+    font-weight: 600;
+    border: 3px dashed rgba(255, 255, 255, 0.4);
+    border-radius: var(--raio);
 }
 
 .lista-salas button {
     width: 100%;
-    padding: 10px 16px;
-    font-size: clamp(1.1rem, 4vw, 1.5rem);
-    font-family: 'Times New Roman', Times, serif;
-    border: none;
-    border-radius: 10px;
-    background-color: beige;
+    min-height: 56px;
+    padding: 12px 16px;
+    font: inherit;
+    font-size: 1.1rem;
+    color: var(--branco);
+    background: var(--preto);
+    border: var(--borda);
+    border-radius: var(--raio);
     cursor: pointer;
-    touch-action: manipulation;
+    transition: border-color 0.15s, transform 0.15s;
 }
 
 .lista-salas button:hover {
-    background-color: rgb(241, 215, 181);
+    border-color: var(--ouro);
+    transform: translateY(-2px);
 }
 
-/* Mensagem do lobby (só a última) */
 #loglobby {
     min-height: 2rem;
-    margin-top: 1rem;
-    font-family: 'Times New Roman', Times, serif;
-    font-size: clamp(1.1rem, 4vw, 1.5rem);
-    color: #ffb3b3;
-    text-align: center;
+    color: #ff8a8a;
 }
 
-/* Tela da partida (quem esconde é a classe ".hidden") */
+/* ---------- Tela 2: partida ---------- */
+
 .tela2 {
+    min-height: 100vh;
+    min-height: 100dvh;
+    max-width: 1700px;
+    margin: 0 auto;
+    padding: 28px clamp(16px, 3vw, 48px);
+    display: flex;
+    flex-direction: column;
+}
+
+.topo {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+}
+
+.identidade {
     display: flex;
     align-items: center;
-    flex-direction: column;
-    margin-top: 3vh;
-    padding: 0 12px 24px;
-    box-sizing: border-box;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: clamp(1.2rem, 3vw, 1.8rem);
 }
 
-/* Botões grandes de jogada */
+.identidade p {
+    margin: 0;
+    text-transform: uppercase;
+}
+
+.coroa {
+    font-size: 1.5em;
+    line-height: 1;
+}
+
+#placarSessao {
+    color: var(--ouro);
+    font-size: inherit;
+    font-weight: 800;
+}
+
+.sala-id {
+    min-width: 240px;
+    padding: 18px 24px;
+    font-size: clamp(1rem, 1.5vw, 1.35rem);
+    text-transform: uppercase;
+    border: var(--borda);
+    border-radius: 14px;
+}
+
+.sala-id:has(#idSala:empty) {
+    display: none;
+}
+
+#sairSala {
+    padding: 12px 24px;
+    font: inherit;
+    font-weight: 800;
+    text-transform: uppercase;
+    color: var(--branco);
+    background: var(--vermelho);
+    border: none;
+    border-radius: 999px;
+    cursor: pointer;
+}
+
+#sairSala:hover {
+    filter: brightness(1.15);
+}
+
+.partida {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    gap: clamp(20px, 3vw, 48px);
+    align-items: stretch;
+    flex: 1;
+    margin-top: 18px;
+}
+
+.painel {
+    min-height: 500px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+    border: var(--borda);
+    border-radius: var(--raio);
+}
+
+#placar {
+    width: fit-content;
+    max-width: 100%;
+    min-height: 2rem;
+    font-size: clamp(1.1rem, 2.2vw, 1.8rem);
+    padding-bottom: 6px;
+    border-bottom: 2px solid var(--branco);
+}
+
+#placar:empty {
+    border-bottom-color: transparent;
+}
+
+#resultado {
+    min-height: 2.4rem;
+    color: var(--ouro);
+    font-weight: 800;
+}
+
+#statusPartida {
+    font-size: clamp(1.3rem, 3vw, 2.4rem);
+}
+
+/* Cartas de jogada */
 .jogadas {
     display: flex;
     justify-content: center;
-    gap: clamp(10px, 3vw, 30px);
-    /* antes: 30px fixo */
-    margin-top: 1rem;
+    gap: clamp(12px, 4vw, 56px);
+    margin: auto 0;
 }
 
 .jogadas button {
-    /* RESPONSIVO: emoji e espaçamento escalam com a largura; em 360px os 3 cabem na linha */
-    font-size: clamp(2.5rem, 13vw, 5rem);
-    padding: clamp(10px, 3vh, 5vh) clamp(12px, 3.5vw, 40px);
-    font-family: 'Times New Roman', Times, serif;
-    border-color: bisque;
-    background-color: beige;
+    --cor: var(--branco);
+    width: clamp(86px, 16vw, 200px);
+    aspect-ratio: 3 / 4;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font: inherit;
+    font-size: clamp(0.75rem, 1.4vw, 1.1rem);
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--cor);
+    background: var(--preto);
+    border: 6px solid var(--cor);
+    border-radius: 22px;
     cursor: pointer;
-    border-radius: 10px;
-    transition: background-color 0.2s, transform 0.2s;
-    touch-action: manipulation;
+    transition: transform 0.15s, box-shadow 0.15s;
+}
+
+.jogadas img {
+    display: block;
+    width: 66%;
+    aspect-ratio: 1;
+    object-fit: contain;
+}
+
+#pedra {
+    --cor: var(--laranja);
+}
+
+#papel {
+    --cor: var(--azul);
+}
+
+#tesoura {
+    --cor: var(--vermelho);
 }
 
 .jogadas button:hover:not(:disabled) {
-    background-color: rgb(241, 215, 181);
+    transform: translateY(-6px);
+    box-shadow: 0 0 22px var(--cor);
 }
 
-/* Botão bloqueado (fora da vez / sem partida / espectador) */
+/* Fora da vez / sem partida / espectador */
 .jogadas button:disabled {
-    opacity: 0.4;
+    opacity: 0.5;
     cursor: not-allowed;
 }
 
-/* Destaca a jogada que EU escolhi nesta rodada */
+/* A jogada que EU escolhi nesta rodada */
 .jogadas button.selecionado {
-    outline: 5px solid gold;
-    background-color: rgb(241, 215, 181);
+    transform: translateY(-6px);
+    border-color: var(--verde);
+    box-shadow: 0 0 0 4px var(--preto), 0 0 0 8px var(--verde), 0 0 28px var(--verde);
 }
 
-/* Placar e resultado */
-.info {
-    font-size: clamp(1.1rem, 4vw, 2rem);
-    margin: 0.5rem 0;
-    min-height: 2.4rem;
-    white-space: pre-line;
-    text-align: center;
+.jogadas button.selecionado:disabled {
+    opacity: 1;
 }
 
-/* Botão de revanche */
 #revanche {
-    margin-top: 1rem;
-    font-size: clamp(1.2rem, 4vw, 1.6rem);
-    font-family: 'Times New Roman', Times, serif;
-    padding: 1.2vh 2vw;
-    padding: 12px 24px;
+    padding: 12px 28px;
+    font: inherit;
+    font-size: 1.1rem;
+    font-weight: 800;
+    color: var(--preto);
+    background: var(--ouro);
     border: none;
-    border-radius: 10px;
-    background-color: gold;
+    border-radius: 999px;
     cursor: pointer;
-    touch-action: manipulation;
 }
 
-/* REVANCHE (NOVO): depois que EU aceitei, o botão fica apagado esperando o adversário */
+/* Depois que EU aceitei, fica apagado esperando o adversário */
 #revanche:disabled {
     opacity: 0.5;
     cursor: not-allowed;
 }
 
-/* FILA (NOVO): caixa "Quer entrar?" que aparece só para o espectador convidado */
+/* Convite da fila (aparece só para o espectador convidado) */
 .convite {
+    width: 100%;
+    max-width: 560px;
+    padding: 12px 16px;
     display: flex;
     flex-direction: column;
     align-items: center;
-    width: min(92vw, 700px);
-    margin: 0.8rem 0;
-    padding: 10px 16px;
-    box-sizing: border-box;
-    background-color: rgba(0, 0, 0, 0.6);
-    border: 3px solid gold;
-    border-radius: 10px;
+    gap: 8px;
+    text-align: center;
+    background: rgba(0, 0, 0, 0.6);
+    border: 3px solid var(--ouro);
+    border-radius: var(--raio);
 }
 
 .convite p {
-    font-size: clamp(1.1rem, 4vw, 1.8rem);
-}
-
-/* O cronômetro do convite não precisa da altura mínima do .info */
-.convite .info {
-    min-height: 0;
+    margin: 0;
+    font-size: 1.1rem;
 }
 
 .convite-botoes {
@@ -262,50 +393,125 @@ h2 {
     flex-wrap: wrap;
     justify-content: center;
     gap: 12px;
-    margin-top: 0.6rem;
 }
 
 .convite-botoes button {
-    font-size: clamp(1.1rem, 4vw, 1.5rem);
-    font-family: 'Times New Roman', Times, serif;
     padding: 10px 22px;
-    border: none;
-    border-radius: 10px;
-    background-color: beige;
+    font: inherit;
+    color: var(--branco);
+    background: transparent;
+    border: var(--borda);
+    border-radius: 999px;
     cursor: pointer;
-    touch-action: manipulation;
 }
 
-.convite-botoes button:hover {
-    background-color: rgb(241, 215, 181);
-}
-
-/* "Sim" em destaque (mesma cor do botão de revanche) */
 #aceitarVaga {
-    background-color: gold;
+    color: var(--preto);
+    background: var(--ouro);
+    border-color: var(--ouro);
 }
 
-/* Log com altura fixa e rolagem interna */
+/* Coluna lateral: tempo e logs */
+#cronometro {
+    min-height: 2.6rem;
+    margin-bottom: 18px;
+    text-align: left;
+    font-size: clamp(1.4rem, 3.5vw, 2rem);
+}
+
+.lateral {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.logs {
+    min-width: 0;
+    min-height: 240px;
+    margin: 0;
+    padding: 0 14px 14px;
+    border: var(--borda);
+    border-radius: var(--raio);
+    overflow: hidden;
+}
+
+.logs legend {
+    margin-left: 8px;
+    padding: 0 8px;
+    font-size: 1.2rem;
+}
+
+/* Mostra cerca de 10 linhas; depois disso aparece a barra de rolagem */
 #log {
-    width: min(92vw, 700px);
-    height: clamp(120px, 22vh, 200px);
-    /* RESPONSIVO: menor em telas baixas */
+    max-height: 16rem;
+    line-height: 1.4;
     overflow-y: auto;
-    background-color: rgba(0, 0, 0, 0.5);
-    border-radius: 10px;
-    padding: 6px 10px;
-    box-sizing: border-box;
+    overflow-x: hidden;
+    overflow-wrap: anywhere;
+    text-align: left;
+    font-size: 0.95rem;
+    font-weight: 600;
 }
 
 #log p {
-    font-size: clamp(0.95rem, 3.2vw, 1.1rem);
     margin: 4px 0;
-    text-align: left;
 }
 
-/* RESPONSIVO: telas pequenas (celular em pé) */
-@media (max-width: 480px) {
-    .criar-sala {
-        flex-direction: column;
+/* ---------- Responsivo ---------- */
+
+@media (max-width: 820px) {
+    .topo {
+        justify-content: center;
+    }
+
+    .partida {
+        grid-template-columns: 1fr;
+        flex: none;
+    }
+
+    /* tempo vai para cima das cartas, logs para baixo */
+    .lateral {
+        display: contents;
+    }
+
+    #cronometro {
+        order: -1;
+        margin-bottom: 0;
+        text-align: center;
+    }
+
+    .logs {
+        order: 1;
+    }
+}
+
+/* Celular e telas estreitas: as três cartas dividem a largura toda */
+@media (max-width: 820px) {
+    .tela2 {
+        padding-left: 8px;
+        padding-right: 8px;
+    }
+
+    .painel {
+        padding: 14px 6px;
+    }
+
+    .jogadas {
+        width: 100%;
+        gap: clamp(8px, 2vw, 20px);
+    }
+
+    .jogadas button {
+        flex: 1;
+        width: auto;
+        max-width: 220px;
+        min-width: 0;
+        padding: 6px 2px;
+        border-width: 4px;
+        border-radius: 16px;
+    }
+
+    .jogadas img {
+        width: 90%;
     }
 }
